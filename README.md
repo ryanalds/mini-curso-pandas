@@ -210,6 +210,335 @@ matplotlib 3.x.x
 
 ---
 
+## 📚 Roteiro da aula
+
+```
+  🧱 Conceitos       📥 Extração        🔄 Transformação      📊 Visualização
+  DataFrame e   ──▶  ler e explorar ──▶ limpar, criar    ──▶  filtrar e
+  Series             o CSV              e salvar arquivos     gerar gráficos
+     [1]                [2]                 [3]                   [4]
+```
+
+| Parte | O que vamos aprender | Status |
+| :---: | --- | :---: |
+| 1️⃣ | 🧱 Conceitos iniciais: `DataFrame`, `Series` e primeiros métodos | ⬜ |
+| 2️⃣ | 📥 Extração: ler o CSV e conhecer os dados | ⬜ |
+| 3️⃣ | 🔄 Transformação: limpar, criar colunas e gerar arquivos intermediários | ⬜ |
+| 4️⃣ | 📊 Visualização: filtrar e criar gráficos com Matplotlib | ⬜ |
+
+> 🎬 **Nosso dataset:** [`utils/personagens_desenhos.csv`](utils/personagens_desenhos.csv), com **151 personagens** de desenhos animados e **15 colunas** (nome, espécie, idade, altura, peso, desenho, ano de estreia, país...).
+>
+> 📍 Rode os exemplos **na ordem** e a partir da **raiz do projeto** (`python src/app.py`), para que o caminho `utils/...` funcione.
+
+---
+
+### 🧱 Parte 1: Conceitos iniciais
+
+| Conceito | O que é |
+| --- | --- |
+| **`DataFrame`** | Uma tabela, com linhas e colunas |
+| **`Series`** | Uma única coluna (ou linha) de dados |
+| **Índice** | O rótulo de cada linha (por padrão: 0, 1, 2...) |
+
+```
+                 colunas
+           ┌────────┬───────┐
+           │  nome  │ idade │
+       ┌───┼────────┼───────┤
+       │ 0 │  Ana   │  23   │
+índice │ 1 │  Bia   │  26   │  ◀── o conjunto todo é um DataFrame
+       │ 2 │  Caio  │  24   │
+       └───┴────────┴───────┘
+                        ▲
+                        └── cada coluna é uma Series
+```
+
+```python
+import pandas as pd
+
+# DataFrame: a tabela inteira
+df = pd.DataFrame({
+    "nome": ["Ana", "Bia", "Caio"],
+    "idade": [23, 26, 24],
+})
+
+# Series: uma coluna, criada do zero ou retirada do DataFrame
+idades = pd.Series([21, 32, 45, 59, 12], name="idades")
+print(df["idade"])            # uma coluna    -> Series
+print(df[["nome", "idade"]])  # várias colunas -> DataFrame
+```
+
+**Primeiros métodos:**
+
+| Método | Para que serve |
+| --- | --- |
+| `max()` / `min()` | Maior e menor valor |
+| `mean()` / `median()` | Média e mediana |
+| `sum()` / `count()` | Soma e quantidade de valores preenchidos |
+| `describe()` | Resumo estatístico de uma vez só |
+
+```python
+print(idades.max())
+print(idades.mean())
+print(idades.describe())
+```
+
+✏️ **Desafio:** crie um DataFrame com 5 colegas (nome, idade e altura) e descubra a maior altura e a média de idade.
+
+---
+
+### 📥 Parte 2: Extração dos dados
+
+**2.1 Ler o CSV**
+
+```python
+import pandas as pd
+
+df = pd.read_csv("utils/personagens_desenhos.csv")
+```
+
+**2.2 Dar a primeira olhada**
+
+| Comando | O que mostra |
+| --- | --- |
+| `df.head()` / `df.tail()` | As primeiras / últimas linhas |
+| `df.sample(5)` | 5 linhas aleatórias |
+| `df.shape` | Quantidade de (linhas, colunas) |
+| `df.columns` | Os nomes das colunas |
+| `df.dtypes` | O tipo de cada coluna |
+| `df.info()` | Tipos, valores preenchidos e memória |
+
+```python
+print(df.head())
+print(df.shape)   # (151, 15)
+print(df.dtypes)
+df.info()
+```
+
+> 💡 **Sem `()`:** `shape`, `columns` e `dtypes` são **atributos** (características da tabela). **Com `()`:** `head()` e `info()` são **métodos** (ações).
+>
+> 🔤 Textos aparecem como `str` no pandas 3 e como `object` no pandas 2.
+
+**2.3 Investigar o conteúdo**
+
+```python
+print(df.describe())                  # resumo das colunas numéricas
+print(df["especie"].unique())         # valores diferentes
+print(df["desenho"].nunique())        # quantos desenhos existem?
+print(df["papel"].value_counts())     # quantos personagens por papel?
+print(df.isna().sum())                # valores ausentes por coluna
+print(df.duplicated().sum())          # linhas repetidas
+print(df.nlargest(5, "peso_kg")[["nome", "desenho", "peso_kg"]])
+```
+
+**2.4 Selecionar linhas e colunas**
+
+```python
+print(df.loc[0, "nome"])              # pelo rótulo
+print(df.iloc[0:3, 0:4])              # pela posição
+print(df[df["idade"] < 12])           # por uma condição
+print(df.sort_values("ano_estreia"))  # ordenado
+```
+
+🔎 **Para discutir em aula:**
+
+- Por que `idade` é `float64` se as idades são números inteiros? *(dica: `NaN`)*
+- **74 dos 151** personagens não têm idade. Dá para confiar na média?
+- O peso médio é cerca de **77 kg**, mas a mediana é **40 kg**. Quem está puxando a média para cima?
+
+---
+
+### 🔄 Parte 3: Transformação
+
+```
+  📄 CSV original ──▶ 🧹 limpar ──▶ ➕ criar colunas ──▶ 🧮 agrupar
+                         │                 │                  │
+                         ▼                 ▼                  ▼
+                  01_limpo.csv   02_enriquecido.csv   03_resumo_desenhos.csv
+```
+
+> 🤔 **Por que gerar arquivos intermediários?** Para conferir cada etapa, recomeçar do meio sem refazer tudo e **nunca alterar o arquivo original**.
+
+**3.1 Preparar a pasta de saída**
+
+```python
+from pathlib import Path
+
+saida = Path("saida")
+saida.mkdir(exist_ok=True)
+```
+
+**3.2 Limpar → `01_limpo.csv`**
+
+```python
+limpo = df.copy()                                          # preserva o original
+limpo = limpo.drop_duplicates()
+limpo = limpo.rename(columns={"estudio_canal": "estudio"})
+limpo["nome"] = limpo["nome"].str.strip()                  # tira espaços sobrando
+limpo["idade"] = limpo["idade"].astype("Int64")            # inteiro que aceita ausentes
+limpo = limpo.dropna(subset=["altura_cm", "peso_kg"])      # remove quem não tem medidas
+
+limpo.to_csv(saida / "01_limpo.csv", index=False)
+```
+
+> ⚠️ Não removemos quem está sem `idade`: perderíamos quase metade dos dados. Decidir **o que fazer com os ausentes** faz parte da análise.
+
+**3.3 Criar colunas → `02_enriquecido.csv`**
+
+```python
+enriquecido = limpo.copy()
+enriquecido["altura_m"] = enriquecido["altura_cm"] / 100
+enriquecido["decada"] = enriquecido["ano_estreia"] // 10 * 10
+enriquecido["porte"] = pd.cut(
+    enriquecido["altura_cm"],
+    bins=[0, 50, 120, 170, float("inf")],
+    labels=["Minúsculo", "Pequeno", "Médio", "Grande"],
+)
+enriquecido["poderes"] = enriquecido["tem_poderes"].map({True: "Sim", False: "Não"})
+
+enriquecido.to_csv(saida / "02_enriquecido.csv", index=False)
+```
+
+**3.4 Agrupar → `03_resumo_desenhos.csv`**
+
+```python
+resumo = (
+    enriquecido.groupby("desenho")
+    .agg(
+        personagens=("nome", "count"),
+        altura_media=("altura_cm", "mean"),
+        peso_mediano=("peso_kg", "median"),
+        com_poderes=("tem_poderes", "sum"),
+    )
+    .round(1)
+    .sort_values("personagens", ascending=False)
+    .reset_index()
+)
+
+resumo.to_csv(saida / "03_resumo_desenhos.csv", index=False)
+print(resumo.head())
+```
+
+**3.5 Cruzar duas colunas**
+
+```python
+print(pd.crosstab(enriquecido["papel"], enriquecido["poderes"]))
+```
+
+✏️ **Desafio:** gere um `04_viloes.csv` só com os vilões, do mais alto para o mais baixo.
+
+---
+
+### 📊 Parte 4: Visualização com Matplotlib
+
+| Quero mostrar... | Gráfico | Função |
+| --- | --- | --- |
+| Comparação entre categorias | Barras | `ax.bar()` / `ax.barh()` |
+| Distribuição de valores | Histograma | `ax.hist()` |
+| Relação entre dois números | Dispersão | `ax.scatter()` |
+| Evolução no tempo | Linha | `ax.plot()` |
+
+**4.1 Barras: quais desenhos têm mais personagens?**
+
+```python
+import matplotlib.pyplot as plt
+
+top10 = df["desenho"].value_counts().head(10).sort_values()
+
+fig, ax = plt.subplots(figsize=(9, 5))
+barras = ax.barh(top10.index, top10.values, color="steelblue")
+ax.bar_label(barras, padding=3)
+ax.set_title("Top 10 desenhos com mais personagens")
+ax.set_xlabel("Personagens")
+fig.tight_layout()
+fig.savefig(saida / "grafico_01_top_desenhos.png")
+plt.show()
+```
+
+**4.2 Histograma: qual é a altura dos humanos?**
+
+```python
+humanos = enriquecido[enriquecido["especie"] == "Humano"]
+
+fig, ax = plt.subplots(figsize=(9, 5))
+ax.hist(humanos["altura_cm"], bins=15, color="seagreen", edgecolor="white")
+ax.axvline(humanos["altura_cm"].median(), color="black", linestyle="--", label="Mediana")
+ax.set_title("Distribuição da altura dos personagens humanos")
+ax.set_xlabel("Altura (cm)")
+ax.set_ylabel("Personagens")
+ax.legend()
+fig.tight_layout()
+fig.savefig(saida / "grafico_02_altura_humanos.png")
+plt.show()
+```
+
+**4.3 Dispersão: quem é mais alto pesa mais?**
+
+```python
+# Sem o filtro, o Appa (4500 kg) espremeria todos os outros pontos
+filtrado = enriquecido[enriquecido["peso_kg"] <= 150]
+
+fig, ax = plt.subplots(figsize=(9, 5))
+for papel, grupo in filtrado.groupby("papel"):
+    ax.scatter(grupo["altura_cm"], grupo["peso_kg"], label=papel, alpha=0.7)
+ax.set_title("Altura x peso (personagens de até 150 kg)")
+ax.set_xlabel("Altura (cm)")
+ax.set_ylabel("Peso (kg)")
+ax.legend(title="Papel")
+fig.tight_layout()
+fig.savefig(saida / "grafico_03_altura_peso.png")
+plt.show()
+```
+
+**4.4 Linha: quantos desenhos estrearam por década?**
+
+```python
+# Um desenho tem vários personagens: contamos cada desenho uma vez só
+desenhos = df.drop_duplicates(subset="desenho")
+decadas = desenhos["ano_estreia"] // 10 * 10
+todas = range(decadas.min(), decadas.max() + 10, 10)
+por_decada = decadas.value_counts().reindex(todas, fill_value=0)
+
+fig, ax = plt.subplots(figsize=(9, 5))
+ax.plot(por_decada.index, por_decada.values, marker="o", color="darkorange")
+ax.set_title("Desenhos do dataset por década de estreia")
+ax.set_xlabel("Década")
+ax.set_ylabel("Desenhos")
+ax.set_xticks(por_decada.index)
+ax.set_ylim(bottom=0)
+fig.tight_layout()
+fig.savefig(saida / "grafico_04_decadas.png")
+plt.show()
+```
+
+**4.5 Barras agrupadas: quem tem poderes?**
+
+```python
+# & significa "e"; cada condição precisa dos seus parênteses
+modernos = df[(df["ano_estreia"] >= 1980) & (df["pais_origem"].isin(["EUA", "Japão"]))]
+tabela = pd.crosstab(modernos["papel"], modernos["tem_poderes"])
+tabela = tabela.rename(columns={True: "Com poderes", False: "Sem poderes"})
+
+ax = tabela.plot(kind="bar", figsize=(9, 5), rot=0)  # o pandas usa o Matplotlib por baixo
+ax.set_title("Poderes por papel (EUA e Japão, a partir de 1980)")
+ax.set_xlabel("Papel")
+ax.set_ylabel("Personagens")
+ax.legend(title="")
+ax.figure.tight_layout()
+ax.figure.savefig(saida / "grafico_05_poderes.png")
+plt.show()
+```
+
+> 💾 Chame `savefig()` **antes** de `plt.show()`; depois de fechar a janela, a imagem pode ser salva em branco.
+
+🏆 **Desafio final:** escolha uma pergunta sobre os dados, filtre o DataFrame e responda com um gráfico. Ideias:
+
+- Quais cores são mais usadas em vilões?
+- Qual país tem mais personagens com poderes?
+- Os protagonistas são mais jovens que os coadjuvantes?
+
+---
+
 ## 🧠 Cola rápida (cheat sheet)
 
 | 🎯 Ação | ⌨️ Comando |
