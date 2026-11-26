@@ -351,10 +351,11 @@ print(df.sort_values("ano_estreia"))  # ordenado
 ### 🔄 Parte 3: Transformação
 
 ```
-  📄 CSV original ──▶ 🧹 limpar ──▶ ➕ criar colunas ──▶ 🧮 agrupar
-                         │                 │                  │
-                         ▼                 ▼                  ▼
-                  01_limpo.csv   02_enriquecido.csv   03_resumo_desenhos.csv
+                                     ┌──▶ 🥧 02_personagens_por_desenho.csv
+  📄 CSV original ──▶ 🧹 limpar ─────┼──▶ 📈 03_estreias_por_decada.csv
+                         │           └──▶ 📦 04_idades.csv
+                         ▼
+                   01_limpo.csv
 ```
 
 > 🤔 **Por que gerar arquivos intermediários?** Para conferir cada etapa, recomeçar do meio sem refazer tudo e **nunca alterar o arquivo original**.
@@ -375,57 +376,81 @@ limpo = df.copy()                                          # preserva o original
 limpo = limpo.drop_duplicates()
 limpo = limpo.rename(columns={"estudio_canal": "estudio"})
 limpo["nome"] = limpo["nome"].str.strip()                  # tira espaços sobrando
-limpo["idade"] = limpo["idade"].astype("Int64")            # inteiro que aceita ausentes
-limpo = limpo.dropna(subset=["altura_cm", "peso_kg"])      # remove quem não tem medidas
+limpo = limpo.dropna()                                     # remove quem tem QUALQUER valor ausente
+limpo["idade"] = limpo["idade"].astype("int64")            # sem NaN, a idade pode virar inteiro
 
 limpo.to_csv(saida / "01_limpo.csv", index=False)
+print(limpo.shape)   # (72, 15)
 ```
 
-> ⚠️ Não removemos quem está sem `idade`: perderíamos quase metade dos dados. Decidir **o que fazer com os ausentes** faz parte da análise.
+> ⚠️ O `dropna()` sem `subset` tira a linha inteira se **qualquer** coluna estiver vazia: de **151** sobram **72** personagens (a maioria cai por falta de `idade`). Decidir **o que fazer com os ausentes** faz parte da análise: aqui escolhemos ter dados completos, mesmo perdendo mais da metade.
+>
+> 🔁 O `dropna()` **não altera** o DataFrame: ele devolve um novo. Por isso o `limpo = limpo.dropna()`.
 
-**3.3 Criar colunas → `02_enriquecido.csv`**
+**3.3 🥧 Personagens por desenho → `02_personagens_por_desenho.csv`** *(para o gráfico de pizza)*
 
 ```python
-enriquecido = limpo.copy()
-enriquecido["altura_m"] = enriquecido["altura_cm"] / 100
-enriquecido["decada"] = enriquecido["ano_estreia"] // 10 * 10
-enriquecido["porte"] = pd.cut(
-    enriquecido["altura_cm"],
-    bins=[0, 50, 120, 170, float("inf")],
-    labels=["Minúsculo", "Pequeno", "Médio", "Grande"],
+por_desenho = (
+    limpo["desenho"]
+    .value_counts()                        # quantos personagens cada desenho tem
+    .rename_axis("desenho")                # nome da coluna que vem do índice
+    .reset_index(name="personagens")       # Series -> DataFrame
 )
-enriquecido["poderes"] = enriquecido["tem_poderes"].map({True: "Sim", False: "Não"})
+por_desenho["percentual"] = (por_desenho["personagens"] / por_desenho["personagens"].sum() * 100).round(1)
 
-enriquecido.to_csv(saida / "02_enriquecido.csv", index=False)
+por_desenho.to_csv(saida / "02_personagens_por_desenho.csv", index=False)
+print(por_desenho.head())
 ```
 
-**3.4 Agrupar → `03_resumo_desenhos.csv`**
+```
+                   desenho  personagens  percentual
+0              Os Simpsons            8        11.1
+1                   Naruto            6         8.3
+2  Avatar: A Lenda de Aang            6         8.3
+```
+
+> 💡 São 20 desenhos, muita fatia para uma pizza. Uma saída comum é manter o top 5 e juntar o resto em **"Outros"**.
+
+**3.4 📈 Estreias por década → `03_estreias_por_decada.csv`** *(para o gráfico de linha)*
 
 ```python
-resumo = (
-    enriquecido.groupby("desenho")
-    .agg(
-        personagens=("nome", "count"),
-        altura_media=("altura_cm", "mean"),
-        peso_mediano=("peso_kg", "median"),
-        com_poderes=("tem_poderes", "sum"),
-    )
-    .round(1)
-    .sort_values("personagens", ascending=False)
-    .reset_index()
+# Um desenho tem vários personagens: contamos cada desenho uma vez só
+desenhos = limpo.drop_duplicates(subset="desenho").copy()
+desenhos["decada"] = desenhos["ano_estreia"] // 10 * 10     # 1997 -> 1990
+
+todas = range(desenhos["decada"].min(), desenhos["decada"].max() + 10, 10)
+estreias = (
+    desenhos["decada"]
+    .value_counts()
+    .reindex(todas, fill_value=0)          # inclui décadas sem estreia (ex.: 1970 = 0)
+    .rename_axis("decada")
+    .reset_index(name="desenhos")
 )
 
-resumo.to_csv(saida / "03_resumo_desenhos.csv", index=False)
-print(resumo.head())
+estreias.to_csv(saida / "03_estreias_por_decada.csv", index=False)
+print(estreias)
 ```
 
-**3.5 Cruzar duas colunas**
+> 🤔 Sem o `reindex`, a década de 1970 simplesmente sumiria da tabela e a linha do gráfico "pularia" de 1960 para 1980.
+
+**3.5 📦 Idades → `04_idades.csv`** *(para histograma / boxplot)*
 
 ```python
-print(pd.crosstab(enriquecido["papel"], enriquecido["poderes"]))
+idades = limpo[["nome", "desenho", "especie", "idade"]].sort_values("idade")
+idades["faixa_etaria"] = pd.cut(
+    idades["idade"],
+    bins=[0, 12, 17, 59, float("inf")],
+    labels=["Criança", "Adolescente", "Adulto", "Idoso"],
+)
+
+idades.to_csv(saida / "04_idades.csv", index=False)
+print(idades["idade"].describe().round(1))
+print(idades["faixa_etaria"].value_counts(sort=False))
 ```
 
-✏️ **Desafio:** gere um `04_viloes.csv` só com os vilões, do mais alto para o mais baixo.
+> 🧛 A mediana é **12 anos**, mas a máxima é **1043** (Rei Gelado) e a Marceline tem **1000**. Num boxplot eles aparecem como *outliers*; num histograma, espremem todo o resto. Experimente filtrar `idades[idades["idade"] <= 100]`.
+
+✏️ **Desafio:** gere um `05_viloes.csv` só com os vilões, do mais alto para o mais baixo.
 
 ---
 
@@ -458,7 +483,7 @@ plt.show()
 **4.2 Histograma: qual é a altura dos humanos?**
 
 ```python
-humanos = enriquecido[enriquecido["especie"] == "Humano"]
+humanos = limpo[limpo["especie"] == "Humano"]
 
 fig, ax = plt.subplots(figsize=(9, 5))
 ax.hist(humanos["altura_cm"], bins=15, color="seagreen", edgecolor="white")
@@ -476,7 +501,7 @@ plt.show()
 
 ```python
 # Sem o filtro, o Appa (4500 kg) espremeria todos os outros pontos
-filtrado = enriquecido[enriquecido["peso_kg"] <= 150]
+filtrado = limpo[limpo["peso_kg"] <= 150]
 
 fig, ax = plt.subplots(figsize=(9, 5))
 for papel, grupo in filtrado.groupby("papel"):
