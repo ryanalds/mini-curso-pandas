@@ -54,6 +54,37 @@
 
 ---
 
+## ☁️ Usando o GitHub Codespaces (sem instalar nada)
+
+Não quer (ou não pode) instalar o Python no seu computador? Dá para fazer o curso inteiro **no navegador** com o GitHub Codespaces: ele cria uma máquina na nuvem com o VS Code, o Python e o Git já instalados.
+
+```
+  🌐 Navegador ──▶ 📂 Repositório no GitHub ──▶ ☁️ Codespace (VS Code na nuvem)
+                                                   🐍 Python  🌿 Git  ✅ prontos
+```
+
+**Como abrir:**
+
+1. 🔑 Entre na sua conta do [GitHub](https://github.com/) (crie uma, se não tiver: é gratuito).
+2. 📂 Abra a página deste repositório.
+3. 🟩 Clique em **Code** → aba **Codespaces** → **Create codespace on main**.
+4. ⏳ Espere carregar: vai abrir um VS Code no navegador, já dentro da pasta do projeto.
+5. 💻 Abra o terminal com `` Ctrl+` `` (ou menu ☰ → **Terminal** → **New Terminal**).
+
+**Quais etapas fazer:**
+
+| Etapa | No Codespaces |
+| :---: | --- |
+| 1️⃣ Verificar o Python | ⏭️ Pode pular: o Python já vem instalado |
+| 2️⃣ Clonar o repositório | ⏭️ Pode pular: o Codespace já abre com o projeto |
+| 3️⃣ a 7️⃣ | ✅ Faça normalmente, usando os comandos de **🐧 Linux** |
+
+> 🖼️ **Os gráficos não abrem em uma janela.** O Codespace é uma máquina na nuvem **sem tela**, então o `plt.show()` não mostra nada (pode aparecer um aviso como `FigureCanvasAgg is non-interactive`; não é erro). Para ver o gráfico, abra a pasta `saida/` no explorador de arquivos à esquerda e **clique no `.png`** salvo pelo `savefig()`.
+>
+> 💸 A conta gratuita do GitHub tem uma cota mensal de horas de Codespaces, mais do que suficiente para a aula. Quando terminar, pare o Codespace em [github.com/codespaces](https://github.com/codespaces) para não gastar horas à toa.
+
+---
+
 ## 1️⃣ 🐍 Verificar se o Python está instalado
 
 🐧🍎 **Linux / macOS**
@@ -560,6 +591,8 @@ plt.show()
 > 👀 Entre 1960 e 1980 a linha segue reta: não existe ponto em 1970 porque nenhum desenho estreou nessa década.
 
 > 💾 Chame `savefig()` **antes** de `plt.show()`; depois de fechar a janela, a imagem pode ser salva em branco.
+>
+> ☁️ **No Codespaces**, o `plt.show()` não abre janela: veja o gráfico clicando no `.png` dentro da pasta `saida/`.
 
 🏆 **Desafio final: quem são os 5 personagens com o maior IMC?**
 
