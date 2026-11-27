@@ -224,7 +224,7 @@ matplotlib 3.x.x
 | 1️⃣ | 🧱 Conceitos iniciais: `DataFrame`, `Series` e primeiros métodos | ⬜ |
 | 2️⃣ | 📥 Extração: ler o CSV e conhecer os dados | ⬜ |
 | 3️⃣ | 🔄 Transformação: limpar, criar colunas e gerar arquivos intermediários | ⬜ |
-| 4️⃣ | 📊 Visualização: filtrar e criar gráficos com Matplotlib | ⬜ |
+| 4️⃣ | 📊 Visualização: gráficos de pizza e de linha com Matplotlib | ⬜ |
 
 > 🎬 **Nosso dataset:** [`utils/personagens_desenhos.csv`](utils/personagens_desenhos.csv), com **151 personagens** de desenhos animados e **15 colunas** (nome, espécie, idade, altura, peso, desenho, ano de estreia, país...).
 >
@@ -334,10 +334,9 @@ print(df.nlargest(5, "peso_kg")[["nome", "desenho", "peso_kg"]])
 **2.4 Selecionar linhas e colunas**
 
 ```python
-print(df.loc[0, "nome"])              # pelo rótulo
-print(df.iloc[0:3, 0:4])              # pela posição
 print(df[df["idade"] < 12])           # por uma condição
 print(df.sort_values("ano_estreia"))  # ordenado
+print(df.loc[df["altura_cm"].idxmax()])  # por uma função: o mais alto
 ```
 
 🔎 **Para discutir em aula:**
@@ -352,8 +351,8 @@ print(df.sort_values("ano_estreia"))  # ordenado
 
 ```
                                      ┌──▶ 🥧 02_personagens_por_desenho.csv
-  📄 CSV original ──▶ 🧹 limpar ─────┼──▶ 📈 03_estreias_por_decada.csv
-                         │           └──▶ 📦 04_idades.csv
+  📄 CSV original ──▶ 🧹 limpar ─────┤
+                         │           └──▶ 📈 03_estreias_por_decada.csv
                          ▼
                    01_limpo.csv
 ```
@@ -372,15 +371,21 @@ saida.mkdir(exist_ok=True)
 **3.2 Limpar → `01_limpo.csv`**
 
 ```python
-limpo = df.copy()                                          # preserva o original
-limpo = limpo.drop_duplicates()
-limpo = limpo.rename(columns={"estudio_canal": "estudio"})
-limpo["nome"] = limpo["nome"].str.strip()                  # tira espaços sobrando
-limpo = limpo.dropna()                                     # remove quem tem QUALQUER valor ausente
-limpo["idade"] = limpo["idade"].astype("int64")            # sem NaN, a idade pode virar inteiro
+limpo = df.copy()                                        # preserva o original
+limpo = limpo.dropna()                                   # remove quem tem algum valor nulo
+limpo = limpo.rename(columns={"altura_cm": "altura_m"})  # renomeia a coluna
+limpo["altura_m"] = limpo["altura_m"] / 100              # centímetros -> metros
 
 limpo.to_csv(saida / "01_limpo.csv", index=False)
 print(limpo.shape)   # (72, 15)
+print(limpo[["nome", "altura_m"]].head(3))
+```
+
+```
+            nome  altura_m
+0  Homer Simpson      1.83
+1  Marge Simpson      1.72
+2   Bart Simpson      1.22
 ```
 
 > ⚠️ O `dropna()` sem `subset` tira a linha inteira se **qualquer** coluna estiver vazia: de **151** sobram **72** personagens (a maioria cai por falta de `idade`). Decidir **o que fazer com os ausentes** faz parte da análise: aqui escolhemos ter dados completos, mesmo perdendo mais da metade.
@@ -390,177 +395,184 @@ print(limpo.shape)   # (72, 15)
 **3.3 🥧 Personagens por desenho → `02_personagens_por_desenho.csv`** *(para o gráfico de pizza)*
 
 ```python
-por_desenho = (
-    limpo["desenho"]
-    .value_counts()                        # quantos personagens cada desenho tem
-    .rename_axis("desenho")                # nome da coluna que vem do índice
-    .reset_index(name="personagens")       # Series -> DataFrame
-)
-por_desenho["percentual"] = (por_desenho["personagens"] / por_desenho["personagens"].sum() * 100).round(1)
+contagem = limpo["desenho"].value_counts()            # quantos personagens cada desenho tem
+percentual = (contagem / contagem.sum() * 100).round(1)  # quanto isso representa do total
 
-por_desenho.to_csv(saida / "02_personagens_por_desenho.csv", index=False)
-print(por_desenho.head())
+por_desenho = pd.DataFrame({
+    "personagens": contagem,
+    "percentual": percentual,
+})
+
+por_desenho.to_csv(saida / "02_personagens_por_desenho.csv")
+print(por_desenho.head(3))
 ```
 
 ```
-                   desenho  personagens  percentual
-0              Os Simpsons            8        11.1
-1                   Naruto            6         8.3
-2  Avatar: A Lenda de Aang            6         8.3
+                         personagens  percentual
+desenho
+Os Simpsons                        8        11.1
+Naruto                             6         8.3
+Avatar: A Lenda de Aang            6         8.3
 ```
 
-> 💡 São 20 desenhos, muita fatia para uma pizza. Uma saída comum é manter o top 5 e juntar o resto em **"Outros"**.
+> 💡 O nome do desenho fica no **índice** da tabela. Por isso o `to_csv` está sem `index=False`: assim o nome do desenho também vai para o CSV.
 
 **3.4 📈 Estreias por década → `03_estreias_por_decada.csv`** *(para o gráfico de linha)*
 
 ```python
-# Um desenho tem vários personagens: contamos cada desenho uma vez só
-desenhos = limpo.drop_duplicates(subset="desenho").copy()
-desenhos["decada"] = desenhos["ano_estreia"] // 10 * 10     # 1997 -> 1990
+desenhos = limpo.drop_duplicates(subset="desenho")   # cada desenho conta uma vez
+decada = desenhos["ano_estreia"] // 10 * 10          # 1997 -> 1990
+estreias = decada.value_counts().sort_index()         # ordena por década, não por contagem
 
-todas = range(desenhos["decada"].min(), desenhos["decada"].max() + 10, 10)
-estreias = (
-    desenhos["decada"]
-    .value_counts()
-    .reindex(todas, fill_value=0)          # inclui décadas sem estreia (ex.: 1970 = 0)
-    .rename_axis("decada")
-    .reset_index(name="desenhos")
+estreias.to_csv(
+    saida / "03_estreias_por_decada.csv",
+    index_label="decada",       # nome da coluna do índice
+    header=["desenhos"],        # nome da coluna de valores
 )
-
-estreias.to_csv(saida / "03_estreias_por_decada.csv", index=False)
 print(estreias)
 ```
 
-> 🤔 Sem o `reindex`, a década de 1970 simplesmente sumiria da tabela e a linha do gráfico "pularia" de 1960 para 1980.
-
-**3.5 📦 Idades → `04_idades.csv`** *(para histograma / boxplot)*
-
-```python
-idades = limpo[["nome", "desenho", "especie", "idade"]].sort_values("idade")
-idades["faixa_etaria"] = pd.cut(
-    idades["idade"],
-    bins=[0, 12, 17, 59, float("inf")],
-    labels=["Criança", "Adolescente", "Adulto", "Idoso"],
-)
-
-idades.to_csv(saida / "04_idades.csv", index=False)
-print(idades["idade"].describe().round(1))
-print(idades["faixa_etaria"].value_counts(sort=False))
+```
+ano_estreia
+1950    1
+1960    3
+1980    3
+1990    3
+2000    5
+2010    5
+Name: count, dtype: int64
 ```
 
-> 🧛 A mediana é **12 anos**, mas a máxima é **1043** (Rei Gelado) e a Marceline tem **1000**. Num boxplot eles aparecem como *outliers*; num histograma, espremem todo o resto. Experimente filtrar `idades[idades["idade"] <= 100]`.
-
-✏️ **Desafio:** gere um `05_viloes.csv` só com os vilões, do mais alto para o mais baixo.
+> 🤔 Um desenho tem vários personagens, por isso o `drop_duplicates`: sem ele, Os Simpsons contaria 8 vezes.
+>
+> 🔢 O `//` é a divisão inteira: `1997 // 10` dá `199`, e `199 * 10` volta para `1990`.
+>
+> 👀 Repare que a década de **1970** não aparece: nenhum desenho estreou nela. No gráfico de linha, a linha vai "pular" de 1960 para 1980.
 
 ---
 
 ### 📊 Parte 4: Visualização com Matplotlib
 
+Agora cada gráfico **lê o CSV** que geramos na Parte 3.
+
 | Quero mostrar... | Gráfico | Função |
 | --- | --- | --- |
-| Comparação entre categorias | Barras | `ax.bar()` / `ax.barh()` |
-| Distribuição de valores | Histograma | `ax.hist()` |
-| Relação entre dois números | Dispersão | `ax.scatter()` |
+| Partes de um todo | Pizza | `ax.pie()` |
 | Evolução no tempo | Linha | `ax.plot()` |
 
-**4.1 Barras: quais desenhos têm mais personagens?**
+**4.1 Preparar o arquivo de visualização**
+
+A visualização fica em **outro arquivo** (ex.: `src/visu.py`), então ele precisa dos seus próprios imports e da pasta `saida`:
 
 ```python
+import pandas as pd
 import matplotlib.pyplot as plt
+from pathlib import Path
 
-top10 = df["desenho"].value_counts().head(10).sort_values()
+saida = Path("saida")
+saida.mkdir(exist_ok=True)
+```
 
-fig, ax = plt.subplots(figsize=(9, 5))
-barras = ax.barh(top10.index, top10.values, color="steelblue")
-ax.bar_label(barras, padding=3)
-ax.set_title("Top 10 desenhos com mais personagens")
-ax.set_xlabel("Personagens")
+> ⚠️ Rode a Parte 3 **antes**: é ela que cria os CSVs que este arquivo vai ler.
+
+**4.2 🥧 Pizza: personagens por desenho** *(usa `02_personagens_por_desenho.csv`)*
+
+Todo gráfico com Matplotlib segue os mesmos passos: **ler os dados → criar a figura → desenhar → caprichar → salvar e mostrar**.
+
+```python
+# 1. Ler os dados
+por_desenho = pd.read_csv(saida / "02_personagens_por_desenho.csv", index_col="desenho")
+
+# 2. Preparar as fatias
+fatias = por_desenho["percentual"].head(5)                    # os 5 maiores
+fatias["Outros"] = por_desenho["percentual"].iloc[5:].sum()   # o resto vira uma fatia só
+
+# 3. Criar a figura
+fig, ax = plt.subplots(figsize=(8, 8))
+
+# 4. Desenhar a pizza
+ax.pie(fatias, labels=fatias.index, autopct="%1.1f%%", startangle=90)
+
+# 5. Caprichar
+ax.set_title("Personagens por desenho")
 fig.tight_layout()
-fig.savefig(saida / "grafico_01_top_desenhos.png")
+
+# 6. Salvar e mostrar
+fig.savefig(saida / "grafico_01_pizza_desenhos.png")
 plt.show()
 ```
 
-**4.2 Histograma: qual é a altura dos humanos?**
+**O que cada parte faz:**
+
+| Código | O que faz |
+| --- | --- |
+| `pd.read_csv(..., index_col="desenho")` | Lê o CSV e usa a coluna `desenho` como **índice**: o nome de cada desenho vira o rótulo da linha |
+| `por_desenho["percentual"].head(5)` | Pega a coluna `percentual` e fica só com as **5 primeiras** linhas. O CSV já está ordenado do maior para o menor, então são os 5 desenhos com mais personagens |
+| `.iloc[5:].sum()` | Pega da 6ª linha **até o fim** e soma tudo. O resultado vira uma nova fatia chamada `"Outros"` |
+| `plt.subplots(figsize=(8, 8))` | Cria a **figura** (`fig`, a janela/imagem inteira) e os **eixos** (`ax`, a área onde o gráfico é desenhado). `figsize` é o tamanho em polegadas: largura e altura iguais deixam a pizza redonda |
+| `ax.pie(fatias, ...)` | Desenha a pizza. Cada valor de `fatias` vira uma fatia, proporcional ao seu tamanho |
+| `labels=fatias.index` | Escreve o **nome do desenho** ao lado de cada fatia |
+| `autopct="%1.1f%%"` | Escreve o **percentual** dentro da fatia, com 1 casa decimal (`11.1%`). O `%%` no final é o jeito de escrever o símbolo `%` |
+| `startangle=90` | Começa a primeira fatia **no topo** (90°), em vez de na direita |
+| `ax.set_title(...)` | Coloca o **título** em cima do gráfico |
+| `fig.tight_layout()` | Ajusta as margens para nenhum texto ficar cortado (sem ele, "Avatar: A Lenda de Aang" sai pela borda) |
+| `fig.savefig(...)` | Salva o gráfico como imagem `.png` na pasta `saida` |
+| `plt.show()` | Abre uma **janela** com o gráfico |
+
+> 💡 São 20 desenhos: 20 fatias ficariam ilegíveis. Por isso mostramos os 5 maiores e juntamos o resto em **"Outros"**.
+
+**4.3 📈 Linha: estreias por década** *(usa `03_estreias_por_decada.csv`)*
+
+Os passos são os mesmos da pizza; muda só a função que desenha.
 
 ```python
-humanos = limpo[limpo["especie"] == "Humano"]
+# 1. Ler os dados
+estreias = pd.read_csv(saida / "03_estreias_por_decada.csv")
 
+# 2. Criar a figura
 fig, ax = plt.subplots(figsize=(9, 5))
-ax.hist(humanos["altura_cm"], bins=15, color="seagreen", edgecolor="white")
-ax.axvline(humanos["altura_cm"].median(), color="black", linestyle="--", label="Mediana")
-ax.set_title("Distribuição da altura dos personagens humanos")
-ax.set_xlabel("Altura (cm)")
-ax.set_ylabel("Personagens")
-ax.legend()
-fig.tight_layout()
-fig.savefig(saida / "grafico_02_altura_humanos.png")
-plt.show()
-```
 
-**4.3 Dispersão: quem é mais alto pesa mais?**
+# 3. Desenhar a linha
+ax.plot(estreias["decada"], estreias["desenhos"], marker="o")
 
-```python
-# Sem o filtro, o Appa (4500 kg) espremeria todos os outros pontos
-filtrado = limpo[limpo["peso_kg"] <= 150]
-
-fig, ax = plt.subplots(figsize=(9, 5))
-for papel, grupo in filtrado.groupby("papel"):
-    ax.scatter(grupo["altura_cm"], grupo["peso_kg"], label=papel, alpha=0.7)
-ax.set_title("Altura x peso (personagens de até 150 kg)")
-ax.set_xlabel("Altura (cm)")
-ax.set_ylabel("Peso (kg)")
-ax.legend(title="Papel")
-fig.tight_layout()
-fig.savefig(saida / "grafico_03_altura_peso.png")
-plt.show()
-```
-
-**4.4 Linha: quantos desenhos estrearam por década?**
-
-```python
-# Um desenho tem vários personagens: contamos cada desenho uma vez só
-desenhos = df.drop_duplicates(subset="desenho")
-decadas = desenhos["ano_estreia"] // 10 * 10
-todas = range(decadas.min(), decadas.max() + 10, 10)
-por_decada = decadas.value_counts().reindex(todas, fill_value=0)
-
-fig, ax = plt.subplots(figsize=(9, 5))
-ax.plot(por_decada.index, por_decada.values, marker="o", color="darkorange")
-ax.set_title("Desenhos do dataset por década de estreia")
+# 4. Caprichar
+ax.set_title("Desenhos que estrearam em cada década")
 ax.set_xlabel("Década")
 ax.set_ylabel("Desenhos")
-ax.set_xticks(por_decada.index)
-ax.set_ylim(bottom=0)
 fig.tight_layout()
-fig.savefig(saida / "grafico_04_decadas.png")
+
+# 5. Salvar e mostrar
+fig.savefig(saida / "grafico_02_linha_decadas.png")
 plt.show()
 ```
 
-**4.5 Barras agrupadas: quem tem poderes?**
+**O que cada parte faz:**
 
-```python
-# & significa "e"; cada condição precisa dos seus parênteses
-modernos = df[(df["ano_estreia"] >= 1980) & (df["pais_origem"].isin(["EUA", "Japão"]))]
-tabela = pd.crosstab(modernos["papel"], modernos["tem_poderes"])
-tabela = tabela.rename(columns={True: "Com poderes", False: "Sem poderes"})
+| Código | O que faz |
+| --- | --- |
+| `pd.read_csv(...)` | Lê o CSV. Aqui não precisamos de `index_col`: vamos usar as duas colunas, `decada` e `desenhos`, diretamente |
+| `plt.subplots(figsize=(9, 5))` | Cria a figura e os eixos. Mais larga que alta, porque o tempo corre da esquerda para a direita |
+| `ax.plot(x, y, ...)` | Desenha a linha. O 1º argumento vai no **eixo X** (horizontal: as décadas) e o 2º no **eixo Y** (vertical: quantos desenhos) |
+| `marker="o"` | Marca cada ponto com uma **bolinha**, para ver onde estão os dados de verdade |
+| `ax.set_xlabel(...)` / `ax.set_ylabel(...)` | Dão nome aos eixos X e Y. Sem eles, quem olha o gráfico não sabe o que os números significam |
+| `set_title`, `tight_layout`, `savefig`, `show` | Igual à pizza |
 
-ax = tabela.plot(kind="bar", figsize=(9, 5), rot=0)  # o pandas usa o Matplotlib por baixo
-ax.set_title("Poderes por papel (EUA e Japão, a partir de 1980)")
-ax.set_xlabel("Papel")
-ax.set_ylabel("Personagens")
-ax.legend(title="")
-ax.figure.tight_layout()
-ax.figure.savefig(saida / "grafico_05_poderes.png")
-plt.show()
-```
+> 👀 Entre 1960 e 1980 a linha segue reta: não existe ponto em 1970 porque nenhum desenho estreou nessa década.
 
 > 💾 Chame `savefig()` **antes** de `plt.show()`; depois de fechar a janela, a imagem pode ser salva em branco.
 
-🏆 **Desafio final:** escolha uma pergunta sobre os dados, filtre o DataFrame e responda com um gráfico. Ideias:
+🏆 **Desafio final: quem são os 5 personagens com o maior IMC?**
 
-- Quais cores são mais usadas em vilões?
-- Qual país tem mais personagens com poderes?
-- Os protagonistas são mais jovens que os coadjuvantes?
+O IMC (Índice de Massa Corporal) é calculado assim:
+
+```
+IMC = peso (kg) / altura (m)²
+```
+
+1. **Transformação:** a partir do `01_limpo.csv`, crie uma coluna `imc`, pegue os **5 maiores** e salve em `04_top5_imc.csv`.
+2. **Visualização:** leia esse CSV e faça um gráfico comparando o IMC dos 5 personagens.
+
+> 💡 Dicas: em Python, `**` é potência (`2 ** 2` dá `4`). Para achar os 5 maiores, ordene com `sort_values(..., ascending=False)` e pegue o começo com `head()`. Para comparar valores entre personagens, experimente as barras horizontais: `ax.barh()`.
 
 ---
 
